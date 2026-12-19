@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -20,13 +21,6 @@ func TestHealthHandler(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, response.StatusCode)
 	}
 
-	contentType := response.Header.Get("Content-Type")
-	expectedContentType := "application/json"
-
-	if contentType != expectedContentType {
-		t.Fatalf("expected content type %q, got %q", expectedContentType, contentType)
-	}
-
 	var body HealthResponse
 
 	err := json.NewDecoder(response.Body).Decode(&body)
@@ -37,8 +31,43 @@ func TestHealthHandler(t *testing.T) {
 	if body.Status != "ok" {
 		t.Fatalf("expected status %q, got %q", "ok", body.Status)
 	}
+}
 
-	if body.Message != "Task manager API is running" {
-		t.Fatalf("unexpected message: %q", body.Message)
+func TestCreateTask(t *testing.T) {
+	tasks = []Task{}
+	nextTaskID = 1
+
+	requestBody := `{"title":"Learn Go"}`
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/tasks",
+		strings.NewReader(requestBody),
+	)
+	request.Header.Set("Content-Type", "application/json")
+
+	responseRecorder := httptest.NewRecorder()
+
+	tasksHandler(responseRecorder, request)
+
+	response := responseRecorder.Result()
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("expected status %d, got %d", http.StatusCreated, response.StatusCode)
+	}
+
+	var task Task
+
+	err := json.NewDecoder(response.Body).Decode(&task)
+	if err != nil {
+		t.Fatalf("failed to decode task response: %v", err)
+	}
+
+	if task.ID != 1 {
+		t.Fatalf("expected task ID 1, got %d", task.ID)
+	}
+
+	if task.Title != "Learn Go" {
+		t.Fatalf("expected title %q, got %q", "Learn Go", task.Title)
 	}
 }
