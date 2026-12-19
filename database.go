@@ -6,6 +6,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var database *pgxpool.Pool
+
 const databaseURL = "postgres://taskmanager:devpassword@localhost:5432/taskmanager"
 
 func connectDatabase() (*pgxpool.Pool, error) {

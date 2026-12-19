@@ -49,9 +49,38 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		err := json.NewEncoder(w).Encode(tasks)
+		rows, err := database.Query(
+			r.Context(),
+			`SELECT id, title, completed FROM tasks ORDER BY id`,
+		)
 		if err != nil {
-			fmt.Println("Failed to encode tasks:", err)
+			http.Error(w, "failed to fetch tasks", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+
+		databaseTasks := []Task{}
+
+		for rows.Next() {
+			var task Task
+
+			err := rows.Scan(&task.ID, &task.Title, &task.Completed)
+			if err != nil {
+				http.Error(w, "failed to read task", http.StatusInternalServerError)
+				return
+			}
+
+			databaseTasks = append(databaseTasks, task)
+		}
+
+		if err := rows.Err(); err != nil {
+			http.Error(w, "failed while reading tasks", http.StatusInternalServerError)
+			return
+		}
+
+		err = json.NewEncoder(w).Encode(databaseTasks)
+		if err != nil {
+			fmt.Println("Failed to encode database tasks:", err)
 		}
 
 	case http.MethodPost:
@@ -136,7 +165,9 @@ func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	database, err := connectDatabase()
+	var err error
+
+	database, err = connectDatabase()
 	if err != nil {
 		fmt.Println("Database connection failed:", err)
 		return
