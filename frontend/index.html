@@ -33,6 +33,21 @@
         </div>
       </div>
 
+      <div class="task-tools">
+        <label class="search-control">
+          <span class="sr-only">Search tasks</span>
+          <input id="task-search" type="search" maxlength="200" placeholder="Search tasks..." autocomplete="off">
+        </label>
+        <label class="sort-control">
+          <span>Sort</span>
+          <select id="task-sort">
+            <option value="oldest">Oldest</option>
+            <option value="newest">Newest</option>
+            <option value="title">Title A-Z</option>
+          </select>
+        </label>
+      </div>
+
       <form id="task-form" class="task-form">
         <label class="sr-only" for="task-title">New task title</label>
         <input id="task-title" name="title" type="text" maxlength="200" placeholder="What needs to get done?" autocomplete="off" required>

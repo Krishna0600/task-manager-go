@@ -38,7 +38,24 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := database.Query(r.Context(), `SELECT id, title, completed FROM tasks ORDER BY id`)
+		search := strings.TrimSpace(r.URL.Query().Get("search"))
+		sort := r.URL.Query().Get("sort")
+		orderBy := "id ASC"
+		switch sort {
+		case "newest":
+			orderBy = "id DESC"
+		case "title":
+			orderBy = "title ASC"
+		}
+
+		query := `SELECT id, title, completed FROM tasks`
+		args := []any{}
+		if search != "" {
+			query += ` WHERE title ILIKE $1`
+			args = append(args, "%"+search+"%")
+		}
+		query += " ORDER BY " + orderBy
+		rows, err := database.Query(r.Context(), query, args...)
 		if err != nil {
 			http.Error(w, "failed to fetch tasks", http.StatusInternalServerError)
 			return

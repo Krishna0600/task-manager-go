@@ -1,4 +1,4 @@
-const state = { tasks: [], filter: "all", editingId: null };
+const state = { tasks: [], filter: "all", editingId: null, search: "", sort: "oldest" };
 const elements = {
   form: document.querySelector("#task-form"),
   input: document.querySelector("#task-title"),
@@ -8,7 +8,9 @@ const elements = {
   completed: document.querySelector("#completed-count"),
   remaining: document.querySelector("#remaining-count"),
   healthPill: document.querySelector("#health-pill"),
-  healthText: document.querySelector("#health-text")
+  healthText: document.querySelector("#health-text"),
+  search: document.querySelector("#task-search"),
+  sort: document.querySelector("#task-sort")
 };
 
 async function request(url, options = {}) {
@@ -64,7 +66,11 @@ function escapeHtml(value) {
 }
 
 async function loadTasks() {
-  try { state.tasks = await request("/tasks"); render(); }
+  const params = new URLSearchParams();
+  if (state.search) params.set("search", state.search);
+  if (state.sort) params.set("sort", state.sort);
+  const query = params.toString();
+  try { state.tasks = await request(query ? `/tasks?${query}` : "/tasks"); render(); }
   catch (error) { elements.list.innerHTML = `<div class="empty-state">Could not load tasks. Is the API running?</div>`; showMessage(error.message); }
 }
 
@@ -122,6 +128,16 @@ document.querySelectorAll(".filter").forEach(button => button.addEventListener("
   document.querySelectorAll(".filter").forEach(item => item.classList.remove("active"));
   button.classList.add("active"); state.filter = button.dataset.filter; render();
 }));
+
+elements.search.addEventListener("input", () => {
+  state.search = elements.search.value.trim();
+  loadTasks();
+});
+
+elements.sort.addEventListener("change", () => {
+  state.sort = elements.sort.value;
+  loadTasks();
+});
 
 checkHealth();
 loadTasks();

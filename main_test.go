@@ -145,3 +145,42 @@ func TestUpdateTaskRequiresTitleOrCompleted(t *testing.T) {
 		t.Fatalf("expected empty update status %d, got %d", http.StatusBadRequest, emptyBodyResponse.Code)
 	}
 }
+
+func TestSearchAndSortTasks(t *testing.T) {
+	setupTestDatabase(t)
+
+	for _, title := range []string{"Learn Go", "Buy groceries", "Learn PostgreSQL"} {
+		response := httptest.NewRecorder()
+		tasksHandler(response, httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"title":"`+title+`"}`)))
+		if response.Code != http.StatusCreated {
+			t.Fatalf("expected create status %d, got %d", http.StatusCreated, response.Code)
+		}
+	}
+
+	searchResponse := httptest.NewRecorder()
+	tasksHandler(searchResponse, httptest.NewRequest(http.MethodGet, "/tasks?search=learn&sort=title", nil))
+	if searchResponse.Code != http.StatusOK {
+		t.Fatalf("expected search status %d, got %d", http.StatusOK, searchResponse.Code)
+	}
+
+	var searched []Task
+	if err := json.NewDecoder(searchResponse.Body).Decode(&searched); err != nil {
+		t.Fatalf("failed to decode search response: %v", err)
+	}
+	if len(searched) != 2 {
+		t.Fatalf("expected 2 matching tasks, got %+v", searched)
+	}
+	if searched[0].Title != "Learn Go" || searched[1].Title != "Learn PostgreSQL" {
+		t.Fatalf("unexpected title sort: %+v", searched)
+	}
+
+	newestResponse := httptest.NewRecorder()
+	tasksHandler(newestResponse, httptest.NewRequest(http.MethodGet, "/tasks?sort=newest", nil))
+	var newest []Task
+	if err := json.NewDecoder(newestResponse.Body).Decode(&newest); err != nil {
+		t.Fatalf("failed to decode newest response: %v", err)
+	}
+	if len(newest) != 3 || newest[0].Title != "Learn PostgreSQL" {
+		t.Fatalf("unexpected newest sort: %+v", newest)
+	}
+}

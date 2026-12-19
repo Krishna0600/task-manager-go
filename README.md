@@ -32,7 +32,7 @@ Open the dashboard at `http://localhost:8080`. The API is available from the sam
 ## Endpoints
 
 - `GET /health` — API health response
-- `GET /tasks` — list tasks
+- `GET /tasks` — list tasks; supports `?search=learn&sort=newest|oldest|title`
 - `POST /tasks` — create a task: `{"title":"Learn Go"}`
 - `PUT /tasks/:id` — edit title and/or set completion: `{"title":"Learn Go"}` or `{"completed":true}`
 - `DELETE /tasks/:id` — delete a task
