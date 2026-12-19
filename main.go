@@ -2,163 +2,121 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type HealthResponse struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
 }
-
 type Task struct {
 	ID        int    `json:"id"`
 	Title     string `json:"title"`
 	Completed bool   `json:"completed"`
 }
-
 type CreateTaskRequest struct {
 	Title string `json:"title"`
 }
-
 type UpdateTaskRequest struct {
 	Completed bool `json:"completed"`
 }
 
-var tasks = []Task{}
-var nextTaskID = 1
-
 func healthHandler(w http.ResponseWriter, r *http.Request) {
-	response := HealthResponse{
-		Status:  "ok",
-		Message: "Task manager API is running",
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-
-	err := json.NewEncoder(w).Encode(response)
-	if err != nil {
-		fmt.Println("Failed to encode response:", err)
-	}
+	_ = json.NewEncoder(w).Encode(HealthResponse{Status: "ok", Message: "Task manager API is running"})
 }
 
 func tasksHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := database.Query(
-			r.Context(),
-			`SELECT id, title, completed FROM tasks ORDER BY id`,
-		)
+		rows, err := database.Query(r.Context(), `SELECT id, title, completed FROM tasks ORDER BY id`)
 		if err != nil {
 			http.Error(w, "failed to fetch tasks", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
-
-		databaseTasks := []Task{}
-
+		result := make([]Task, 0)
 		for rows.Next() {
 			var task Task
-
-			err := rows.Scan(&task.ID, &task.Title, &task.Completed)
-			if err != nil {
+			if err := rows.Scan(&task.ID, &task.Title, &task.Completed); err != nil {
 				http.Error(w, "failed to read task", http.StatusInternalServerError)
 				return
 			}
-
-			databaseTasks = append(databaseTasks, task)
+			result = append(result, task)
 		}
-
 		if err := rows.Err(); err != nil {
 			http.Error(w, "failed while reading tasks", http.StatusInternalServerError)
 			return
 		}
-
-		err = json.NewEncoder(w).Encode(databaseTasks)
-		if err != nil {
-			fmt.Println("Failed to encode database tasks:", err)
-		}
-
+		_ = json.NewEncoder(w).Encode(result)
 	case http.MethodPost:
 		var request CreateTaskRequest
-
-		err := json.NewDecoder(r.Body).Decode(&request)
-		if err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
 		}
-
-		if strings.TrimSpace(request.Title) == "" {
+		request.Title = strings.TrimSpace(request.Title)
+		if request.Title == "" {
 			http.Error(w, "title is required", http.StatusBadRequest)
 			return
 		}
-
-		task := Task{
-			ID:        nextTaskID,
-			Title:     request.Title,
-			Completed: false,
-		}
-
-		nextTaskID++
-		tasks = append(tasks, task)
-
-		w.WriteHeader(http.StatusCreated)
-
-		err = json.NewEncoder(w).Encode(task)
+		var task Task
+		err := database.QueryRow(r.Context(), `INSERT INTO tasks (title) VALUES ($1) RETURNING id, title, completed`, request.Title).Scan(&task.ID, &task.Title, &task.Completed)
 		if err != nil {
-			fmt.Println("Failed to encode task:", err)
+			http.Error(w, "failed to create task", http.StatusInternalServerError)
+			return
 		}
-
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(task)
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }
 
 func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
-	idText := strings.TrimPrefix(r.URL.Path, "/tasks/")
-	taskID, err := strconv.Atoi(idText)
-	if err != nil {
+	w.Header().Set("Content-Type", "application/json")
+	taskID, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/tasks/"))
+	if err != nil || taskID < 1 {
 		http.Error(w, "invalid task ID", http.StatusBadRequest)
 		return
 	}
-
 	switch r.Method {
 	case http.MethodPut:
 		var request UpdateTaskRequest
-
-		err = json.NewDecoder(r.Body).Decode(&request)
-		if err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
 		}
-
-		for index := range tasks {
-			if tasks[index].ID == taskID {
-				tasks[index].Completed = request.Completed
-
-				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(tasks[index])
-				return
-			}
+		var task Task
+		err := database.QueryRow(r.Context(), `UPDATE tasks SET completed = $1 WHERE id = $2 RETURNING id, title, completed`, request.Completed, taskID).Scan(&task.ID, &task.Title, &task.Completed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "task not found", http.StatusNotFound)
+			return
 		}
-
-		http.Error(w, "task not found", http.StatusNotFound)
-
+		if err != nil {
+			http.Error(w, "failed to update task", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(task)
 	case http.MethodDelete:
-		for index := range tasks {
-			if tasks[index].ID == taskID {
-				tasks = append(tasks[:index], tasks[index+1:]...)
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
+		result, err := database.Exec(r.Context(), `DELETE FROM tasks WHERE id = $1`, taskID)
+		if err != nil {
+			http.Error(w, "failed to delete task", http.StatusInternalServerError)
+			return
 		}
-
-		http.Error(w, "task not found", http.StatusNotFound)
-
+		if result.RowsAffected() == 0 {
+			http.Error(w, "task not found", http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -166,7 +124,6 @@ func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	var err error
-
 	database, err = connectDatabase()
 	if err != nil {
 		fmt.Println("Database connection failed:", err)
@@ -174,16 +131,17 @@ func main() {
 	}
 	defer database.Close()
 
-	fmt.Println("Database connection successful")
-
 	http.HandleFunc("/health", healthHandler)
 	http.HandleFunc("/tasks", tasksHandler)
 	http.HandleFunc("/tasks/", taskByIDHandler)
+	http.Handle("/", http.FileServer(http.Dir("./frontend")))
 
-	fmt.Println("Server is running on http://localhost:8080")
-
-	err = http.ListenAndServe(":8080", nil)
-	if err != nil {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	fmt.Println("Server is running on http://localhost:" + port)
+	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		fmt.Println("Server failed:", err)
 	}
 }

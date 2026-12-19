@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,141 +9,96 @@ import (
 	"testing"
 )
 
-func TestHealthHandler(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/health", nil)
-	responseRecorder := httptest.NewRecorder()
-
-	healthHandler(responseRecorder, request)
-
-	response := responseRecorder.Result()
-	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected status %d, got %d", http.StatusOK, response.StatusCode)
-	}
-
-	var body HealthResponse
-
-	err := json.NewDecoder(response.Body).Decode(&body)
+func setupTestDatabase(t *testing.T) {
+	t.Helper()
+	testDatabase, err := connectDatabase()
 	if err != nil {
+		t.Skipf("PostgreSQL is not available: %v", err)
+	}
+	database = testDatabase
+	t.Cleanup(func() { database.Close() })
+	if _, err := database.Exec(context.Background(), "TRUNCATE tasks RESTART IDENTITY"); err != nil {
+		t.Fatalf("failed to reset tasks table: %v", err)
+	}
+}
+
+func TestHealthHandler(t *testing.T) {
+	responseRecorder := httptest.NewRecorder()
+	healthHandler(responseRecorder, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if responseRecorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, responseRecorder.Code)
+	}
+	var body HealthResponse
+	if err := json.NewDecoder(responseRecorder.Body).Decode(&body); err != nil {
 		t.Fatalf("failed to decode response body: %v", err)
 	}
-
 	if body.Status != "ok" {
 		t.Fatalf("expected status %q, got %q", "ok", body.Status)
 	}
 }
 
-func TestCreateTask(t *testing.T) {
-	tasks = []Task{}
-	nextTaskID = 1
+func TestTaskCRUDUsesDatabase(t *testing.T) {
+	setupTestDatabase(t)
 
-	requestBody := `{"title":"Learn Go"}`
-	request := httptest.NewRequest(
-		http.MethodPost,
-		"/tasks",
-		strings.NewReader(requestBody),
-	)
-	request.Header.Set("Content-Type", "application/json")
-
-	responseRecorder := httptest.NewRecorder()
-
-	tasksHandler(responseRecorder, request)
-
-	response := responseRecorder.Result()
-	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusCreated {
-		t.Fatalf("expected status %d, got %d", http.StatusCreated, response.StatusCode)
+	createRequest := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"title":"Learn Go"}`))
+	createResponse := httptest.NewRecorder()
+	tasksHandler(createResponse, createRequest)
+	if createResponse.Code != http.StatusCreated {
+		t.Fatalf("expected create status %d, got %d", http.StatusCreated, createResponse.Code)
+	}
+	var created Task
+	if err := json.NewDecoder(createResponse.Body).Decode(&created); err != nil {
+		t.Fatalf("failed to decode create response: %v", err)
+	}
+	if created.ID != 1 || created.Title != "Learn Go" || created.Completed {
+		t.Fatalf("unexpected created task: %+v", created)
 	}
 
-	var task Task
-
-	err := json.NewDecoder(response.Body).Decode(&task)
-	if err != nil {
-		t.Fatalf("failed to decode task response: %v", err)
+	updateRequest := httptest.NewRequest(http.MethodPut, "/tasks/1", strings.NewReader(`{"completed":true}`))
+	updateResponse := httptest.NewRecorder()
+	taskByIDHandler(updateResponse, updateRequest)
+	if updateResponse.Code != http.StatusOK {
+		t.Fatalf("expected update status %d, got %d", http.StatusOK, updateResponse.Code)
 	}
-
-	if task.ID != 1 {
-		t.Fatalf("expected task ID 1, got %d", task.ID)
+	var updated Task
+	if err := json.NewDecoder(updateResponse.Body).Decode(&updated); err != nil {
+		t.Fatalf("failed to decode update response: %v", err)
 	}
-
-	if task.Title != "Learn Go" {
-		t.Fatalf("expected title %q, got %q", "Learn Go", task.Title)
-	}
-}
-
-func TestUpdateTask(t *testing.T) {
-	tasks = []Task{
-		{
-			ID:        1,
-			Title:     "Learn Go",
-			Completed: false,
-		},
-	}
-
-	requestBody := `{"completed":true}`
-	request := httptest.NewRequest(
-		http.MethodPut,
-		"/tasks/1",
-		strings.NewReader(requestBody),
-	)
-	request.Header.Set("Content-Type", "application/json")
-
-	responseRecorder := httptest.NewRecorder()
-
-	taskByIDHandler(responseRecorder, request)
-
-	response := responseRecorder.Result()
-	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected status %d, got %d", http.StatusOK, response.StatusCode)
-	}
-
-	var task Task
-
-	err := json.NewDecoder(response.Body).Decode(&task)
-	if err != nil {
-		t.Fatalf("failed to decode task response: %v", err)
-	}
-
-	if task.ID != 1 {
-		t.Fatalf("expected task ID 1, got %d", task.ID)
-	}
-
-	if !task.Completed {
+	if !updated.Completed {
 		t.Fatal("expected task to be completed")
 	}
+
+	listResponse := httptest.NewRecorder()
+	tasksHandler(listResponse, httptest.NewRequest(http.MethodGet, "/tasks", nil))
+	var listed []Task
+	if err := json.NewDecoder(listResponse.Body).Decode(&listed); err != nil {
+		t.Fatalf("failed to decode list response: %v", err)
+	}
+	if len(listed) != 1 || !listed[0].Completed {
+		t.Fatalf("unexpected list response: %+v", listed)
+	}
+
+	deleteResponse := httptest.NewRecorder()
+	taskByIDHandler(deleteResponse, httptest.NewRequest(http.MethodDelete, "/tasks/1", nil))
+	if deleteResponse.Code != http.StatusNoContent {
+		t.Fatalf("expected delete status %d, got %d", http.StatusNoContent, deleteResponse.Code)
+	}
 }
 
-func TestDeleteTask(t *testing.T) {
-	tasks = []Task{
-		{
-			ID:        1,
-			Title:     "Learn Go",
-			Completed: false,
-		},
+func TestCreateTaskRequiresTitle(t *testing.T) {
+	setupTestDatabase(t)
+	response := httptest.NewRecorder()
+	tasksHandler(response, httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"title":"   "}`)))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, response.Code)
 	}
+}
 
-	request := httptest.NewRequest(
-		http.MethodDelete,
-		"/tasks/1",
-		nil,
-	)
-
-	responseRecorder := httptest.NewRecorder()
-
-	taskByIDHandler(responseRecorder, request)
-
-	response := responseRecorder.Result()
-	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusNoContent {
-		t.Fatalf("expected status %d, got %d", http.StatusNoContent, response.StatusCode)
-	}
-
-	if len(tasks) != 0 {
-		t.Fatalf("expected no tasks, got %d", len(tasks))
+func TestTaskNotFound(t *testing.T) {
+	setupTestDatabase(t)
+	response := httptest.NewRecorder()
+	taskByIDHandler(response, httptest.NewRequest(http.MethodDelete, "/tasks/999", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected status %d, got %d", http.StatusNotFound, response.Code)
 	}
 }

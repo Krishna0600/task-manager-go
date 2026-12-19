@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskManager</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">TASKMANAGER</p>
+        <h1>Make progress visible.</h1>
+        <p class="hero-copy">A focused space for capturing today's work and finishing what matters.</p>
+      </div>
+      <div class="health-pill" id="health-pill"><span class="status-dot"></span><span id="health-text">Checking API</span></div>
+    </section>
+
+    <section class="stats-grid" aria-label="Task statistics">
+      <article class="stat-card"><span>Total tasks</span><strong id="total-count">0</strong></article>
+      <article class="stat-card"><span>Completed</span><strong id="completed-count">0</strong></article>
+      <article class="stat-card accent"><span>Remaining</span><strong id="remaining-count">0</strong></article>
+    </section>
+
+    <section class="workspace">
+      <div class="section-heading">
+        <div><p class="eyebrow">YOUR WORK</p><h2>Task list</h2></div>
+        <div class="filters" role="group" aria-label="Filter tasks">
+          <button class="filter active" data-filter="all">All</button>
+          <button class="filter" data-filter="open">Open</button>
+          <button class="filter" data-filter="completed">Completed</button>
+        </div>
+      </div>
+
+      <form id="task-form" class="task-form">
+        <label class="sr-only" for="task-title">New task title</label>
+        <input id="task-title" name="title" type="text" maxlength="200" placeholder="What needs to get done?" autocomplete="off" required>
+        <button type="submit">Add task <span aria-hidden="true">↗</span></button>
+      </form>
+      <p id="form-message" class="form-message" role="status"></p>
+
+      <div id="task-list" class="task-list" aria-live="polite">
+        <div class="loading-state">Loading your tasks...</div>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>
