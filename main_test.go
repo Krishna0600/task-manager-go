@@ -115,3 +115,34 @@ func TestUpdateTask(t *testing.T) {
 		t.Fatal("expected task to be completed")
 	}
 }
+
+func TestDeleteTask(t *testing.T) {
+	tasks = []Task{
+		{
+			ID:        1,
+			Title:     "Learn Go",
+			Completed: false,
+		},
+	}
+
+	request := httptest.NewRequest(
+		http.MethodDelete,
+		"/tasks/1",
+		nil,
+	)
+
+	responseRecorder := httptest.NewRecorder()
+
+	taskByIDHandler(responseRecorder, request)
+
+	response := responseRecorder.Result()
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected status %d, got %d", http.StatusNoContent, response.StatusCode)
+	}
+
+	if len(tasks) != 0 {
+		t.Fatalf("expected no tasks, got %d", len(tasks))
+	}
+}

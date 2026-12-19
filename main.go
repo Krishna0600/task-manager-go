@@ -90,11 +90,6 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	idText := strings.TrimPrefix(r.URL.Path, "/tasks/")
 	taskID, err := strconv.Atoi(idText)
 	if err != nil {
@@ -102,25 +97,42 @@ func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var request UpdateTaskRequest
+	switch r.Method {
+	case http.MethodPut:
+		var request UpdateTaskRequest
 
-	err = json.NewDecoder(r.Body).Decode(&request)
-	if err != nil {
-		http.Error(w, "invalid JSON body", http.StatusBadRequest)
-		return
-	}
-
-	for index := range tasks {
-		if tasks[index].ID == taskID {
-			tasks[index].Completed = request.Completed
-
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(tasks[index])
+		err = json.NewDecoder(r.Body).Decode(&request)
+		if err != nil {
+			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
 		}
-	}
 
-	http.Error(w, "task not found", http.StatusNotFound)
+		for index := range tasks {
+			if tasks[index].ID == taskID {
+				tasks[index].Completed = request.Completed
+
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(tasks[index])
+				return
+			}
+		}
+
+		http.Error(w, "task not found", http.StatusNotFound)
+
+	case http.MethodDelete:
+		for index := range tasks {
+			if tasks[index].ID == taskID {
+				tasks = append(tasks[:index], tasks[index+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+
+		http.Error(w, "task not found", http.StatusNotFound)
+
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 func main() {
