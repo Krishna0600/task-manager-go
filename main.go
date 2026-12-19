@@ -136,13 +136,22 @@ func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	database, err := connectDatabase()
+	if err != nil {
+		fmt.Println("Database connection failed:", err)
+		return
+	}
+	defer database.Close()
+
+	fmt.Println("Database connection successful")
+
 	http.HandleFunc("/health", healthHandler)
 	http.HandleFunc("/tasks", tasksHandler)
 	http.HandleFunc("/tasks/", taskByIDHandler)
 
 	fmt.Println("Server is running on http://localhost:8080")
 
-	err := http.ListenAndServe(":8080", nil)
+	err = http.ListenAndServe(":8080", nil)
 	if err != nil {
 		fmt.Println("Server failed:", err)
 	}
