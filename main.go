@@ -1,12 +1,28 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
 
+type HealthResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
 func healthHandler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintln(w, "Task manager API is running")
+	response := HealthResponse{
+		Status:  "ok",
+		Message: "Task manager API is running",
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	err := json.NewEncoder(w).Encode(response)
+	if err != nil {
+		fmt.Println("Failed to encode response:", err)
+	}
 }
 
 func main() {
