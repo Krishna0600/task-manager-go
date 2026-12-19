@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16
+    container_name: taskmanager-db
+    environment:
+      POSTGRES_USER: taskmanager
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: taskmanager
+    ports:
+      - "5432:5432"
+    volumes:
+      - taskmanager-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  taskmanager-postgres-data:
