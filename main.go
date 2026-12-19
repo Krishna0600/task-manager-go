@@ -25,7 +25,8 @@ type CreateTaskRequest struct {
 	Title string `json:"title"`
 }
 type UpdateTaskRequest struct {
-	Completed bool `json:"completed"`
+	Title     *string `json:"title"`
+	Completed *bool   `json:"completed"`
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -95,8 +96,27 @@ func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
 		}
+		if request.Title == nil && request.Completed == nil {
+			http.Error(w, "title or completed is required", http.StatusBadRequest)
+			return
+		}
+		if request.Title != nil {
+			title := strings.TrimSpace(*request.Title)
+			if title == "" {
+				http.Error(w, "title is required", http.StatusBadRequest)
+				return
+			}
+			request.Title = &title
+		}
 		var task Task
-		err := database.QueryRow(r.Context(), `UPDATE tasks SET completed = $1 WHERE id = $2 RETURNING id, title, completed`, request.Completed, taskID).Scan(&task.ID, &task.Title, &task.Completed)
+		err := database.QueryRow(r.Context(), `
+			UPDATE tasks
+			SET title = COALESCE($1, title),
+			    completed = COALESCE($2, completed)
+			WHERE id = $3
+			RETURNING id, title, completed`,
+			request.Title, request.Completed, taskID,
+		).Scan(&task.ID, &task.Title, &task.Completed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.Error(w, "task not found", http.StatusNotFound)
 			return

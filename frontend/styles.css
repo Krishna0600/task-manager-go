@@ -52,8 +52,15 @@ h2 { margin-bottom: 0; font-size: 2rem; letter-spacing: -.045em; }
 .task-row.completed .check-button::after { color: white; }
 .task-title { flex: 1; margin: 0; font-size: .97rem; }
 .task-row.completed .task-title { color: #9ca3aa; text-decoration: line-through; }
+.edit-button, .delete-button { padding: 6px 8px; border: 0; background: transparent; color: #a9afb5; font-size: .75rem; }
+.edit-button:hover { color: var(--blue); }
 .delete-button { padding: 6px 8px; border: 0; background: transparent; color: #a9afb5; font-size: .75rem; }
 .delete-button:hover { color: #c14d4d; }
+.edit-form { flex: 1; display: flex; align-items: center; gap: 8px; }
+.edit-input { min-width: 0; flex: 1; padding: 9px 11px; border: 1px solid var(--blue); border-radius: 9px; outline: none; box-shadow: 0 0 0 4px rgba(49,87,213,.08); }
+.save-button, .cancel-button { padding: 8px 10px; border: 0; border-radius: 8px; font-size: .75rem; }
+.save-button { background: var(--blue); color: white; }
+.cancel-button { background: #f1f2f4; color: var(--muted); }
 .empty-state, .loading-state { padding: 45px 10px 28px; text-align: center; color: var(--muted); font-size: .92rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 650px) { .app-shell { width: min(100% - 28px, 1040px); padding-top: 25px; } .hero { flex-direction: column; padding-bottom: 32px; } .health-pill { align-self: flex-start; } .stats-grid { gap: 8px; } .stat-card { min-height: 105px; padding: 16px; border-radius: 14px; } .stat-card strong { font-size: 2rem; } .workspace { padding: 20px 16px; border-radius: 18px; } .section-heading { align-items: flex-start; flex-direction: column; } .task-form { flex-direction: column; } .task-form button { min-height: 48px; } }

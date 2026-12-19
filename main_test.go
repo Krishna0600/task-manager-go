@@ -102,3 +102,46 @@ func TestTaskNotFound(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusNotFound, response.Code)
 	}
 }
+
+func TestUpdateTaskTitle(t *testing.T) {
+	setupTestDatabase(t)
+
+	createResponse := httptest.NewRecorder()
+	tasksHandler(createResponse, httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"title":"Old title"}`)))
+	if createResponse.Code != http.StatusCreated {
+		t.Fatalf("expected create status %d, got %d", http.StatusCreated, createResponse.Code)
+	}
+
+	updateResponse := httptest.NewRecorder()
+	taskByIDHandler(updateResponse, httptest.NewRequest(http.MethodPut, "/tasks/1", strings.NewReader(`{"title":"New title"}`)))
+	if updateResponse.Code != http.StatusOK {
+		t.Fatalf("expected update status %d, got %d", http.StatusOK, updateResponse.Code)
+	}
+
+	var updated Task
+	if err := json.NewDecoder(updateResponse.Body).Decode(&updated); err != nil {
+		t.Fatalf("failed to decode update response: %v", err)
+	}
+	if updated.Title != "New title" {
+		t.Fatalf("expected updated title %q, got %q", "New title", updated.Title)
+	}
+	if updated.Completed {
+		t.Fatal("title update should preserve the completion state")
+	}
+}
+
+func TestUpdateTaskRequiresTitleOrCompleted(t *testing.T) {
+	setupTestDatabase(t)
+
+	emptyTitleResponse := httptest.NewRecorder()
+	taskByIDHandler(emptyTitleResponse, httptest.NewRequest(http.MethodPut, "/tasks/1", strings.NewReader(`{"title":"   "}`)))
+	if emptyTitleResponse.Code != http.StatusBadRequest {
+		t.Fatalf("expected empty title status %d, got %d", http.StatusBadRequest, emptyTitleResponse.Code)
+	}
+
+	emptyBodyResponse := httptest.NewRecorder()
+	taskByIDHandler(emptyBodyResponse, httptest.NewRequest(http.MethodPut, "/tasks/1", strings.NewReader(`{}`)))
+	if emptyBodyResponse.Code != http.StatusBadRequest {
+		t.Fatalf("expected empty update status %d, got %d", http.StatusBadRequest, emptyBodyResponse.Code)
+	}
+}
