@@ -71,3 +71,47 @@ func TestCreateTask(t *testing.T) {
 		t.Fatalf("expected title %q, got %q", "Learn Go", task.Title)
 	}
 }
+
+func TestUpdateTask(t *testing.T) {
+	tasks = []Task{
+		{
+			ID:        1,
+			Title:     "Learn Go",
+			Completed: false,
+		},
+	}
+
+	requestBody := `{"completed":true}`
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/tasks/1",
+		strings.NewReader(requestBody),
+	)
+	request.Header.Set("Content-Type", "application/json")
+
+	responseRecorder := httptest.NewRecorder()
+
+	taskByIDHandler(responseRecorder, request)
+
+	response := responseRecorder.Result()
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, response.StatusCode)
+	}
+
+	var task Task
+
+	err := json.NewDecoder(response.Body).Decode(&task)
+	if err != nil {
+		t.Fatalf("failed to decode task response: %v", err)
+	}
+
+	if task.ID != 1 {
+		t.Fatalf("expected task ID 1, got %d", task.ID)
+	}
+
+	if !task.Completed {
+		t.Fatal("expected task to be completed")
+	}
+}

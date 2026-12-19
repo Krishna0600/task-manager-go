@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -13,12 +14,17 @@ type HealthResponse struct {
 }
 
 type Task struct {
-	ID    int    `json:"id"`
-	Title string `json:"title"`
+	ID        int    `json:"id"`
+	Title     string `json:"title"`
+	Completed bool   `json:"completed"`
 }
 
 type CreateTaskRequest struct {
 	Title string `json:"title"`
+}
+
+type UpdateTaskRequest struct {
+	Completed bool `json:"completed"`
 }
 
 var tasks = []Task{}
@@ -63,8 +69,9 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		task := Task{
-			ID:    nextTaskID,
-			Title: request.Title,
+			ID:        nextTaskID,
+			Title:     request.Title,
+			Completed: false,
 		}
 
 		nextTaskID++
@@ -82,9 +89,44 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func taskByIDHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	idText := strings.TrimPrefix(r.URL.Path, "/tasks/")
+	taskID, err := strconv.Atoi(idText)
+	if err != nil {
+		http.Error(w, "invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	var request UpdateTaskRequest
+
+	err = json.NewDecoder(r.Body).Decode(&request)
+	if err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	for index := range tasks {
+		if tasks[index].ID == taskID {
+			tasks[index].Completed = request.Completed
+
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(tasks[index])
+			return
+		}
+	}
+
+	http.Error(w, "task not found", http.StatusNotFound)
+}
+
 func main() {
 	http.HandleFunc("/health", healthHandler)
 	http.HandleFunc("/tasks", tasksHandler)
+	http.HandleFunc("/tasks/", taskByIDHandler)
 
 	fmt.Println("Server is running on http://localhost:8080")
 
